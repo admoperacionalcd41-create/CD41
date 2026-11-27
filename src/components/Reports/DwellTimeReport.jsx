@@ -141,7 +141,7 @@ export default function DwellTimeReport({ periodoRelatorio }) {
                       <td className="py-2 pr-3">
                         <p className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
                           {l.codigo}{l.nome ? ` — ${l.nome}` : ''}
-                          <TipoCargaBadge tipo={l.tipoCarga} />
+                          {l.tipoCarga && <TipoCargaBadge tipo={l.tipoCarga} />}
                           {piorTres && (
                             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-600 dark:border dark:border-current dark:bg-red-500/10 dark:text-red-300">
                               {i + 1}ª pior média
@@ -212,7 +212,7 @@ export default function DwellTimeReport({ periodoRelatorio }) {
                       <td className="py-2 pr-3">
                         <p className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
                           {p.loja.loja} — {p.loja.nomeLoja}
-                          <TipoCargaBadge tipo={p.loja.tipoCarga} />
+                          {!p.loja.avulso && <TipoCargaBadge tipo={p.loja.tipoCarga} />}
                         </p>
                         <p className="text-slate-400 dark:text-slate-500">{formatarData(p.saidaLoja.slice(0, 10))}</p>
                         {/* Observação opcional deixada pelo motorista ao registrar a

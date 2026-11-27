@@ -576,8 +576,15 @@ export function getLojasAgrupadasOuAlem(state) {
 export function getPermanenciasRegistradas(state, tipoCarga) {
   return state.protocolos
     .filter((p) => p.chegadaLoja && p.saidaLoja)
-    .map((p) => ({ protocolo: p, loja: state.lojas.find((l) => l.id === p.lojaId) }))
-    .filter(({ loja }) => loja && (!tipoCarga || loja.tipoCarga === tipoCarga))
+    // Protocolo avulso (sem loja): entra com uma "loja" sintética (destino no
+    // lugar do nome) e vale em qualquer filtro Seca/Resfriada.
+    .map((p) => ({
+      protocolo: p,
+      loja: p.avulso
+        ? { id: null, loja: 'Sem loja', nomeLoja: p.destino || 'Destino', tipoCarga: undefined, avulso: true }
+        : state.lojas.find((l) => l.id === p.lojaId),
+    }))
+    .filter(({ loja }) => loja && (loja.avulso || !tipoCarga || loja.tipoCarga === tipoCarga))
     .map(({ protocolo, loja }) => ({
       id: protocolo.id,
       loja,
@@ -632,10 +639,11 @@ export function getEntregasPorMotorista(state, tipoCarga, filtroData) {
 export function consolidarPermanenciaPorLoja(permanencias) {
   const mapa = new Map();
   (permanencias || []).forEach((p) => {
-    const codigo = p.loja?.loja ?? '—';
+    // Avulso: uma linha por destino ("Sem loja — Fornecedor X").
+    const codigo = p.loja?.avulso ? `Sem loja — ${p.loja.nomeLoja}` : p.loja?.loja ?? '—';
     const atual = mapa.get(codigo) || {
       codigo,
-      nome: p.loja?.nomeLoja || '',
+      nome: p.loja?.avulso ? '' : p.loja?.nomeLoja || '',
       tipoCarga: p.loja?.tipoCarga,
       entregas: 0,
       somaMs: 0,

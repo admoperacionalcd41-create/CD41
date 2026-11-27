@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import LoadingList from './LoadingList.jsx';
 import LoadingProtocolForm from './LoadingProtocolForm.jsx';
+import ProtocoloAvulsoModal from './ProtocoloAvulsoModal.jsx';
 import NotifyWhatsappModal from '../Shared/NotifyWhatsappModal.jsx';
 
 export default function LoadingPage({ irPara }) {
@@ -11,10 +12,13 @@ export default function LoadingPage({ irPara }) {
   // Mensagem pronta pra notificar a equipe assim que um protocolo é
   // registrado com sucesso (ver LoadingProtocolForm -> aoRegistrar).
   const [mensagemNotificar, setMensagemNotificar] = useState(null);
+  // Protocolo sem loja (outras demandas) — ver ProtocoloAvulsoModal.jsx.
+  const [avulsoAberto, setAvulsoAberto] = useState(false);
 
   return (
     <div>
-      <LoadingList aoAbrirProtocolo={setLojasProtocolo} irPara={irPara} />
+      <LoadingList aoAbrirProtocolo={setLojasProtocolo} aoAbrirAvulso={() => setAvulsoAberto(true)} irPara={irPara} />
+      {avulsoAberto && <ProtocoloAvulsoModal aoFechar={() => setAvulsoAberto(false)} />}
       {lojasProtocolo && (
         <LoadingProtocolForm
           lojas={lojasProtocolo}

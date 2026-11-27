@@ -16,6 +16,11 @@ export default function EditarProtocoloModal({ protocolo, quantidadeLojasDaViage
   const [motorista, setMotorista] = useState(protocolo.motorista || '');
   const [lacres, setLacres] = useState([0, 1, 2].map((i) => (protocolo.lacres || [])[i] || ''));
   const [dia, setDia] = useState(diaReferenciaProtocolo(protocolo).slice(0, 10));
+  // Protocolo avulso (sem loja): edita destino/motivo, lacres opcionais e não
+  // tem data de entrega de referência (não entra nos relatórios por loja).
+  const avulso = Boolean(protocolo.avulso);
+  const [destino, setDestino] = useState(protocolo.destino || '');
+  const [motivo, setMotivo] = useState(protocolo.motivo || '');
 
   // Só oferece placas/motoristas que não estão em OUTRA viagem em andamento
   // (mesmo critério do formulário de protocolo) — mas sempre inclui o valor
@@ -38,12 +43,15 @@ export default function EditarProtocoloModal({ protocolo, quantidadeLojasDaViage
     motoristasOpcoes.unshift(protocolo.motorista);
   }
 
-  const valido = Boolean(placa && motorista && lacres[0].trim() && dia);
+  const valido = Boolean(placa && motorista && (avulso ? destino.trim() : lacres[0].trim() && dia));
 
   function salvar(evento) {
     evento.preventDefault();
     if (!valido) return;
-    actions.editarProtocolo(protocolo.id, { placa, motorista, lacres, dia });
+    actions.editarProtocolo(
+      protocolo.id,
+      avulso ? { placa, motorista, lacres, destino, motivo } : { placa, motorista, lacres, dia }
+    );
     aoFechar();
   }
 
@@ -95,8 +103,21 @@ export default function EditarProtocoloModal({ protocolo, quantidadeLojasDaViage
           </div>
         </div>
 
+        {avulso && (
+          <>
+            <div>
+              <label className={classeRotulo}>Destino (lugar)</label>
+              <input value={destino} onChange={(e) => setDestino(e.target.value)} aria-label="Destino" className={classeInput} />
+            </div>
+            <div>
+              <label className={classeRotulo}>Motivo / demanda (opcional)</label>
+              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} aria-label="Motivo" className={classeInput} />
+            </div>
+          </>
+        )}
+
         <div>
-          <label className={classeRotulo}>Lacres (até 3) — apenas o primeiro é obrigatório</label>
+          <label className={classeRotulo}>{avulso ? 'Lacres (até 3) — todos opcionais' : 'Lacres (até 3) — apenas o primeiro é obrigatório'}</label>
           <div className="grid grid-cols-3 gap-2">
             {[0, 1, 2].map((i) => (
               <input
@@ -113,6 +134,7 @@ export default function EditarProtocoloModal({ protocolo, quantidadeLojasDaViage
           </div>
         </div>
 
+        {!avulso && (
         <div>
           <label className={classeRotulo}>Data de entrega</label>
           <input
@@ -126,6 +148,7 @@ export default function EditarProtocoloModal({ protocolo, quantidadeLojasDaViage
             Dia em que esse carregamento conta como entrega nos relatórios. O horário real do registro não muda.
           </p>
         </div>
+        )}
 
         <div className="flex justify-end gap-2 pt-1">
           <button

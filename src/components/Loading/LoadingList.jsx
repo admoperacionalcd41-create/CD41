@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { PlayCircle, FileSignature, FileCheck, Truck, Printer, Tag, Ban, AlertTriangle, Info, MapPin, Clock, MessageCircle, CalendarDays } from 'lucide-react';
+import { PlayCircle, FileSignature, FileCheck, Truck, Printer, Tag, Ban, AlertTriangle, Info, MapPin, Clock, MessageCircle, CalendarDays, Route } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
 import { getLojasProntasParaCarregar, getLojasEmCarregamento, diaReferenciaProtocolo } from '../../utils/selectors';
 import {
@@ -24,7 +24,7 @@ import TipoCargaBadge from '../Shared/TipoCargaBadge.jsx';
 import { lojaPassaFiltroTipoCarga } from '../../utils/tipoCarga';
 import { getJanelaDiaAnterior } from '../../utils/planejamentoDia';
 
-export default function LoadingList({ aoAbrirProtocolo, irPara }) {
+export default function LoadingList({ aoAbrirProtocolo, aoAbrirAvulso, irPara }) {
   const { state, actions, filtroTipoCarga } = useApp();
   // ids das lojas marcadas em "Em Carregamento" para sair juntas no mesmo
   // veículo (ver botão "Registrar Protocolo em Lote" abaixo da lista).
@@ -108,7 +108,7 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
     () =>
       state.protocolos
         .filter((p) => p.dataHora && diasProtocolos.includes(p.dataHora.slice(0, 10)))
-        .filter((p) => lojaPassaFiltroTipoCarga(state.lojas.find((l) => l.id === p.lojaId), filtroTipoCarga))
+        .filter((p) => p.avulso || lojaPassaFiltroTipoCarga(state.lojas.find((l) => l.id === p.lojaId), filtroTipoCarga))
         .slice()
         .sort((a, b) => new Date(b.dataHora) - new Date(a.dataHora)),
     [state.protocolos, state.lojas, filtroTipoCarga, diasProtocolos]
@@ -292,6 +292,22 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
 
   return (
     <div className="space-y-6">
+      {/* Pedido do usuário: protocolo SEM loja — carregar veículo/motorista
+          para outras demandas, com o registro e a chegada/saída do motorista
+          (ver ProtocoloAvulsoModal.jsx). */}
+      {aoAbrirAvulso && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <p className="text-xs text-slate-400 dark:text-slate-500">Carregamento que não é de loja (outras demandas)?</p>
+          <button
+            type="button"
+            onClick={aoAbrirAvulso}
+            data-testid="btn-protocolo-avulso"
+            className="flex items-center gap-1.5 rounded-md border border-totvs-200 bg-totvs-50 px-3 py-1.5 text-xs font-semibold text-totvs-700 hover:bg-totvs-100 dark:border-whatsapp-500/40 dark:bg-whatsapp-500/10 dark:text-whatsapp-400 dark:hover:bg-whatsapp-500/20"
+          >
+            <Route size={13} /> Protocolo sem loja
+          </button>
+        </div>
+      )}
       <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <h2 className="mb-3 text-sm font-bold text-slate-700 dark:text-slate-200">Prontas para Carregar ({prontas.length})</h2>
         {prontas.length === 0 ? (
@@ -488,11 +504,25 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
                   // vazias atuais do box em vez de bloquear (ver
                   // CANCELAR_PROTOCOLO em AppContext.jsx). Só fica
                   // realmente impossível quando nem o box é conhecido.
-                  const podeCancelar = p.boxNumero != null;
+                  const podeCancelar = p.avulso || p.boxNumero != null;
                   return (
                     <tr key={p.id} className="border-b border-slate-50 last:border-0 dark:border-slate-700/60">
                       <td className="py-2 pr-3 font-semibold text-slate-700 dark:text-slate-200">
-                        {loja ? `${loja.carga} / ${loja.loja}` : '—'}
+                        {p.avulso ? (
+                          <>
+                            <span className="mr-1.5 inline-flex items-center rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-600 dark:bg-violet-500/10 dark:text-violet-300">
+                              Sem loja
+                            </span>
+                            {p.destino}
+                            {p.motivo && (
+                              <span className="block text-[11px] font-normal text-slate-400 dark:text-slate-500">{p.motivo}</span>
+                            )}
+                          </>
+                        ) : loja ? (
+                          `${loja.carga} / ${loja.loja}`
+                        ) : (
+                          '—'
+                        )}
                         {p.viagemId && contagemPorViagem[p.viagemId] > 1 && (
                           <span
                             title="Carregado junto com outras lojas no mesmo veículo"
@@ -511,7 +541,7 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
                         )}
                       </td>
                       <td className="py-2 pr-3">
-                        <TipoCargaBadge tipo={loja?.tipoCarga} />
+                        {p.avulso ? <span className="text-slate-300 dark:text-slate-600">—</span> : <TipoCargaBadge tipo={loja?.tipoCarga} />}
                       </td>
                       <td className="py-2 pr-3 font-mono font-semibold text-slate-700 dark:text-slate-200">{p.placa}</td>
                       <td className="py-2 pr-3">{p.motorista}</td>
@@ -553,7 +583,7 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
                           <button
                             type="button"
                             onClick={() => setEditandoProtocolo(p)}
-                            title="Alterar data de entrega, placa, motorista e lacres deste protocolo"
+                            title={p.avulso ? 'Alterar destino, motivo, placa, motorista e lacres deste protocolo' : 'Alterar data de entrega, placa, motorista e lacres deste protocolo'}
                             className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 underline decoration-dotted underline-offset-2 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
                           >
                             <CalendarDays size={10} /> Alterar
@@ -644,6 +674,8 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
                       </td>
                       <td className="py-2 pr-3">
                           <div className="flex items-center gap-1.5">
+                            {!p.avulso && (
+                              <>
                             <button
                               type="button"
                               onClick={() => aoImprimir(p)}
@@ -668,13 +700,17 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
                             >
                               <MessageCircle size={12} /> WhatsApp
                             </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => podeCancelar && setConfirmandoCancelamento(p.id)}
                               disabled={!podeCancelar}
                               title={
                                 podeCancelar
-                                  ? 'Cancelar protocolo — a loja volta para Em Carregamento'
+                                  ? p.avulso
+                                    ? 'Cancelar protocolo sem loja'
+                                    : 'Cancelar protocolo — a loja volta para Em Carregamento'
                                   : 'Este protocolo é antigo demais e não pode ser cancelado'
                               }
                               className="flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-300 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40 dark:disabled:border-slate-700 dark:disabled:text-slate-600"
@@ -703,6 +739,34 @@ export default function LoadingList({ aoAbrirProtocolo, irPara }) {
       {confirmandoCancelamento && (() => {
         const protocoloCancelando = state.protocolos.find((x) => x.id === confirmandoCancelamento);
         const lojaCancelando = protocoloCancelando && state.lojas.find((l) => l.id === protocoloCancelando.lojaId);
+        if (protocoloCancelando?.avulso) {
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-label="Cancelar protocolo sem loja" data-testid="cancelar-avulso">
+              <div className="w-full max-w-sm space-y-4 rounded-lg bg-white p-5 shadow-2xl dark:bg-slate-800">
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Cancelar protocolo sem loja?</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {protocoloCancelando.destino} — placa {protocoloCancelando.placa}, {protocoloCancelando.motorista}. O registro será removido
+                  (inclusive chegada/saída já feitas). Não há carga para devolver ao box.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setConfirmandoCancelamento(null)} className="rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700">
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actions.cancelarProtocolo(protocoloCancelando.id);
+                      setConfirmandoCancelamento(null);
+                    }}
+                    className="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                  >
+                    Cancelar protocolo
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
         return protocoloCancelando && lojaCancelando ? (
           <CancelarProtocoloModal
             protocolo={protocoloCancelando}

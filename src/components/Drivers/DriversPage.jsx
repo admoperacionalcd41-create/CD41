@@ -124,8 +124,14 @@ export default function DriversPage() {
     if (!motoristaBuscado) return [];
     return state.protocolos
       .filter((p) => (p.motorista || '').trim().toLowerCase() === motoristaBuscado.toLowerCase())
-      .map((p) => ({ ...p, loja: lojasPorId[p.lojaId] }))
-      .filter((p) => p.loja && lojaPassaFiltroTipoCarga(p.loja, filtroTipoCarga))
+      // Protocolo avulso (sem loja, ver ProtocoloAvulsoModal.jsx): o "lugar" é o
+      // destino informado — vira uma loja sintética só pra tela (sem código,
+      // sem tipo de carga, sem coordenada) e passa por qualquer filtro Seca/Resfriada.
+      .map((p) => ({
+        ...p,
+        loja: p.avulso ? { id: null, loja: '', nomeLoja: p.destino || 'Destino', avulso: true } : lojasPorId[p.lojaId],
+      }))
+      .filter((p) => p.loja && (p.avulso || lojaPassaFiltroTipoCarga(p.loja, filtroTipoCarga)))
       .sort((a, b) => {
         // Entregas pendentes (sem saída registrada) aparecem primeiro;
         // dentro de cada grupo, a mais recente primeiro.
@@ -505,7 +511,8 @@ function CartaoEntrega({
     entrega.chegadaLoja && entrega.saidaLoja ? new Date(entrega.saidaLoja) - new Date(entrega.chegadaLoja) : null;
   const concluida = Boolean(entrega.saidaLoja);
 
-  const localizacaoLoja = localizacaoPorCodigo[entrega.loja.loja];
+  const avulso = Boolean(entrega.avulso);
+  const localizacaoLoja = avulso ? undefined : localizacaoPorCodigo[entrega.loja.loja];
   const distanciaMetros =
     !entrega.chegadaLoja && localizacaoLoja && posicaoAtual
       ? calcularDistanciaMetros(posicaoAtual.latitude, posicaoAtual.longitude, localizacaoLoja.latitude, localizacaoLoja.longitude)
@@ -530,9 +537,23 @@ function CartaoEntrega({
               espaço do lado). O selo de carga (inline-flex) flui junto no
               texto e só desce de linha sozinho se não couber mais nada. */}
           <p className="text-lg font-bold leading-snug text-slate-800 dark:text-slate-100">
-            <span className="font-mono">{entrega.loja.loja}</span> — {entrega.loja.nomeLoja}{' '}
-            <TipoCargaBadge tipo={entrega.loja.tipoCarga} className="align-middle" />
+            {avulso ? (
+              <>
+                {entrega.destino}{' '}
+                <span className="inline-flex items-center rounded-full bg-violet-50 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-violet-600 dark:bg-violet-500/10 dark:text-violet-300">
+                  Sem loja
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-mono">{entrega.loja.loja}</span> — {entrega.loja.nomeLoja}{' '}
+                <TipoCargaBadge tipo={entrega.loja.tipoCarga} className="align-middle" />
+              </>
+            )}
           </p>
+          {avulso && entrega.motivo && (
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{entrega.motivo}</p>
+          )}
           <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
             Placa <span className="font-mono font-semibold text-slate-500 dark:text-slate-400">{entrega.placa}</span>
             {concluida && !eHoje(entrega.saidaLoja) && <> — {formatarData(entrega.saidaLoja.slice(0, 10))}</>}
@@ -650,7 +671,7 @@ function CartaoEntrega({
                     : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800'
                 }`}
               >
-                <LogIn size={22} /> Registrar Chegada na Loja
+                <LogIn size={22} /> {avulso ? 'Registrar Chegada' : 'Registrar Chegada na Loja'}
               </button>
               {!pertoDaLoja && distanciaMetros != null && (
                 <p className="mt-1.5 text-center text-[11px] text-slate-400 dark:text-slate-500">
@@ -686,7 +707,7 @@ function CartaoEntrega({
                 onClick={() => aoRegistrarSaida(entrega.id)}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-4 text-lg font-semibold text-white transition-colors hover:bg-amber-700 active:bg-amber-800"
               >
-                <LogOut size={22} /> Registrar Saída da Loja
+                <LogOut size={22} /> {avulso ? 'Registrar Saída' : 'Registrar Saída da Loja'}
               </button>
               <RegistroManual
                 chave={`${entrega.id}-saida`}

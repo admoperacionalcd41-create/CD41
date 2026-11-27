@@ -562,6 +562,50 @@ function aplicarAcaoInterna(state, acao) {
       };
     }
 
+    // Protocolo AVULSO (sem loja): o veículo/motorista é carregado pra outra
+    // demanda que não é entrega de loja (ex.: buscar paletes vazios, levar
+    // material a um fornecedor) mas o CD precisa do registro — e o motorista
+    // precisa registrar chegada e saída no lugar de destino, igual numa loja.
+    // Não mexe em boxes/vagas/lojas: é só um protocolo com `lojaId: null`,
+    // `avulso: true`, `destino` (o lugar) e `motivo` (a demanda). Fica fora de
+    // Meta de Entrega, Processo do Dia, Planejamento e contagens de lojas
+    // (esses cruzam por loja); aparece em Últimos Protocolos, na aba
+    // Motoristas e no Tempo de Permanência. Lacres e paletes são opcionais.
+    case 'FINALIZAR_CARREGAMENTO_AVULSO': {
+      const { placa, motorista, destino, motivo, lacres, paletesEnviados } = acao.payload;
+      const placaFinal = String(placa || '').trim().toUpperCase();
+      const motoristaFinal = String(motorista || '').trim();
+      const destinoFinal = String(destino || '').trim();
+      if (!placaFinal) return { ...state, ultimoErro: 'Informe a placa do veículo.' };
+      if (!motoristaFinal) return { ...state, ultimoErro: 'Informe o motorista.' };
+      if (!destinoFinal) return { ...state, ultimoErro: 'Informe o destino (lugar) do protocolo.' };
+      const protocolo = {
+        id: gerarId('proto'),
+        lojaId: null,
+        avulso: true,
+        destino: destinoFinal,
+        motivo: String(motivo || '').trim() || null,
+        placa: placaFinal,
+        motorista: motoristaFinal,
+        lacres: [0, 1, 2].map((i) => String((lacres || [])[i] ?? '').trim()),
+        statusEnvio: 'completo',
+        paletesEnviados: Number(paletesEnviados) > 0 ? Number(paletesEnviados) : 0,
+        lotesRestantes: [],
+        lotesRestantesDescricao: [],
+        dataHora: new Date().toISOString(),
+        diaEntregaReferencia: null,
+        observacaoLoja: null,
+        boxNumero: null,
+        vagasLiberadas: [],
+      };
+      return {
+        ...state,
+        protocolos: [...state.protocolos, protocolo],
+        ultimoErro: null,
+        ultimoAviso: `Protocolo sem loja registrado — ${destinoFinal} (placa ${placaFinal}).`,
+      };
+    }
+
     // Registra um único protocolo (mesma placa/motorista/lacres) cobrindo
     // duas ou mais lojas que saem juntas no mesmo veículo. `quantidades` é
     // um mapa opcional { [lojaId]: paletesEnviados } — quando uma loja não
@@ -725,6 +769,16 @@ function aplicarAcaoInterna(state, acao) {
       const protocolo = state.protocolos.find((p) => p.id === protocoloId);
       if (!protocolo) {
         return { ...state, ultimoErro: 'Protocolo não encontrado.' };
+      }
+      // Protocolo avulso (sem loja): não há box/loja pra devolver — cancelar é
+      // só remover o registro.
+      if (protocolo.avulso) {
+        return {
+          ...state,
+          protocolos: state.protocolos.filter((p) => p.id !== protocoloId),
+          ultimoErro: null,
+          ultimoAviso: `Protocolo sem loja cancelado — ${protocolo.destino || protocolo.placa}.`,
+        };
       }
       if (protocolo.boxNumero == null) {
         return { ...state, ultimoErro: 'Este protocolo é antigo demais e não pode ser cancelado automaticamente.' };
@@ -907,7 +961,7 @@ function aplicarAcaoInterna(state, acao) {
           l.id === protocolo.lojaId ? { ...l, protocolos: l.protocolos.map(atualizarProtocolo) } : l
         ),
         ultimoErro: null,
-        ultimoAviso: `Chegada${dataHora ? ' registrada manualmente' : ' registrada'} na loja ${loja?.loja ?? ''} às ${new Date(agora).toLocaleTimeString('pt-BR', {
+        ultimoAviso: `Chegada${dataHora ? ' registrada manualmente' : ' registrada'} ${protocolo.avulso ? `em ${protocolo.destino}` : `na loja ${loja?.loja ?? ''}`} às ${new Date(agora).toLocaleTimeString('pt-BR', {
           hour: '2-digit',
           minute: '2-digit',
         })}.`,
@@ -952,7 +1006,7 @@ function aplicarAcaoInterna(state, acao) {
           l.id === protocolo.lojaId ? { ...l, protocolos: l.protocolos.map(atualizarProtocolo) } : l
         ),
         ultimoErro: null,
-        ultimoAviso: `Saída${dataHora ? ' registrada manualmente' : ' registrada'} na loja ${loja?.loja ?? ''} às ${new Date(agora).toLocaleTimeString('pt-BR', {
+        ultimoAviso: `Saída${dataHora ? ' registrada manualmente' : ' registrada'} ${protocolo.avulso ? `de ${protocolo.destino}` : `na loja ${loja?.loja ?? ''}`} às ${new Date(agora).toLocaleTimeString('pt-BR', {
           hour: '2-digit',
           minute: '2-digit',
         })}.`,
@@ -989,7 +1043,7 @@ function aplicarAcaoInterna(state, acao) {
           l.id === protocolo.lojaId ? { ...l, protocolos: l.protocolos.map(atualizarProtocolo) } : l
         ),
         ultimoErro: null,
-        ultimoAviso: `Chegada desfeita na loja ${loja?.loja ?? ''}.`,
+        ultimoAviso: `Chegada desfeita ${protocolo.avulso ? `em ${protocolo.destino}` : `na loja ${loja?.loja ?? ''}`}.`,
       };
     }
 
@@ -1014,7 +1068,7 @@ function aplicarAcaoInterna(state, acao) {
           l.id === protocolo.lojaId ? { ...l, protocolos: l.protocolos.map(atualizarProtocolo) } : l
         ),
         ultimoErro: null,
-        ultimoAviso: `Saída desfeita na loja ${loja?.loja ?? ''}.`,
+        ultimoAviso: `Saída desfeita ${protocolo.avulso ? `de ${protocolo.destino}` : `na loja ${loja?.loja ?? ''}`}.`,
       };
     }
 
@@ -1107,7 +1161,7 @@ function aplicarAcaoInterna(state, acao) {
     // Só entram os campos informados no payload; horários (dataHora, NF,
     // chegada/saída) nunca mudam aqui.
     case 'EDITAR_PROTOCOLO': {
-      const { protocoloId, placa, motorista, lacres, dia } = acao.payload;
+      const { protocoloId, placa, motorista, lacres, dia, destino, motivo } = acao.payload;
       const protocolo = state.protocolos.find((p) => p.id === protocoloId);
       if (!protocolo) {
         return { ...state, ultimoErro: 'Protocolo não encontrado.' };
@@ -1125,8 +1179,17 @@ function aplicarAcaoInterna(state, acao) {
       }
       if (lacres !== undefined) {
         const novosLacres = [0, 1, 2].map((i) => String((lacres || [])[i] ?? '').trim());
-        if (!novosLacres[0]) return { ...state, ultimoErro: 'Informe pelo menos o lacre 1.' };
+        // Protocolo avulso (sem loja): lacres são opcionais.
+        if (!novosLacres[0] && !protocolo.avulso) return { ...state, ultimoErro: 'Informe pelo menos o lacre 1.' };
         campos.lacres = novosLacres;
+      }
+      if (protocolo.avulso && destino !== undefined) {
+        const novoDestino = String(destino).trim();
+        if (!novoDestino) return { ...state, ultimoErro: 'Informe o destino (lugar) do protocolo.' };
+        campos.destino = novoDestino;
+      }
+      if (protocolo.avulso && motivo !== undefined) {
+        campos.motivo = String(motivo).trim() || null;
       }
       if (dia !== undefined) {
         const novoDia = dia ? String(dia).slice(0, 10) : null;
@@ -1636,6 +1699,7 @@ export function AppProvider({ children }) {
       cancelarInicioCarregamento: (lojaId) => dispatch({ tipo: 'CANCELAR_INICIO_CARREGAMENTO', payload: { lojaId } }),
       finalizarCarregamento: (payload) => dispatch({ tipo: 'FINALIZAR_CARREGAMENTO', payload }),
       finalizarCarregamentoMultiplo: (payload) => dispatch({ tipo: 'FINALIZAR_CARREGAMENTO_MULTIPLO', payload }),
+      finalizarCarregamentoAvulso: (payload) => dispatch({ tipo: 'FINALIZAR_CARREGAMENTO_AVULSO', payload }),
       cancelarProtocolo: (protocoloId, boxNumeroDestino) =>
         dispatch({ tipo: 'CANCELAR_PROTOCOLO', payload: { protocoloId, boxNumeroDestino } }),
       registrarChegadaLoja: (protocoloId, dataHora, localizacao) =>
